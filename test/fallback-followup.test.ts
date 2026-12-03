@@ -31,7 +31,7 @@ const fauxContext = (cwd: string, faux: any, model?: string, trusted = false) =>
       getApiKeyAndHeaders: () =>
         Promise.resolve({ apiKey: "key", ok: true as const }),
     },
-    sessionManager: { getBranch: () => [] },
+    sessionManager: { getBranch: () => [], getSessionId: () => "host-session" },
   });
 
 const fallbackModels = () =>
@@ -47,6 +47,7 @@ const fallbackModels = () =>
 describe("Advisor fallback model", () => {
   test("retries once and attributes the response to the fallback model", async () => {
     const faux = fallbackModels();
+    const sessionIds: (string | undefined)[] = [];
 
     try {
       await withAgentDir(
@@ -57,12 +58,19 @@ describe("Advisor fallback model", () => {
         },
         async (agentDir) => {
           faux.setResponses([
-            () =>
-              fauxAssistantMessage("", {
+            (_context, options) => {
+              sessionIds.push(options?.sessionId);
+
+              return fauxAssistantMessage("", {
                 errorMessage: "primary unavailable",
                 stopReason: "error",
-              }),
-            () => fauxAssistantMessage("Fallback advice"),
+              });
+            },
+            (_context, options) => {
+              sessionIds.push(options?.sessionId);
+
+              return fauxAssistantMessage("Fallback advice");
+            },
           ]);
 
           const result = await consultAdvisor(
@@ -73,6 +81,10 @@ describe("Advisor fallback model", () => {
           expect(result.markdown).toBe("Fallback advice");
           expect(result.model).toBe("fallback-test/fallback");
           expect(faux.state.callCount).toBe(2);
+          expect(sessionIds[0]).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+          );
+          expect(sessionIds[1]).toBe(sessionIds[0]);
         }
       );
     } finally {
@@ -230,6 +242,7 @@ describe("Advisor follow-up payload cache", () => {
     const tools = new Map<string, any>();
     const session = new AdvisorSessionState();
     const requests: unknown[] = [];
+    const sessionIds: (string | undefined)[] = [];
     registerAdvisorTool(mockPi({ tools }), session);
 
     try {
@@ -237,19 +250,26 @@ describe("Advisor follow-up payload cache", () => {
         {
           advisor: "fallback-test/primary",
           advisorGitContext: "off",
-          advisorMaxCallsPerSession: 3,
+          advisorMaxCallsPerSession: 4,
         },
         async (agentDir) => {
           faux.setResponses([
-            (context) => {
+            (context, options) => {
               requests.push(structuredClone(context.messages));
+              sessionIds.push(options?.sessionId);
 
               return fauxAssistantMessage("Initial advice");
             },
-            (context) => {
+            (context, options) => {
               requests.push(structuredClone(context.messages));
+              sessionIds.push(options?.sessionId);
 
               return fauxAssistantMessage("Follow-up advice");
+            },
+            (_context, options) => {
+              sessionIds.push(options?.sessionId);
+
+              return fauxAssistantMessage("Fresh advice");
             },
           ]);
           const ctx = fauxContext(agentDir, faux);
@@ -300,6 +320,25 @@ describe("Advisor follow-up payload cache", () => {
           expect(second.content[0].text).toContain("Advisor follow-up");
           expect(session.consumedCalls).toBe(2);
           expect(second.details.adviceId).not.toBe(first.details.adviceId);
+
+          await tools
+            .get("ask_advisor")
+            .execute(
+              "third",
+              { question: "Check the rollback." },
+              new AbortController().signal,
+              undefined,
+              ctx
+            );
+
+          expect(sessionIds[0]).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+          );
+          expect(sessionIds[1]).toBe(sessionIds[0]);
+          expect(sessionIds[2]).toMatch(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+          );
+          expect(sessionIds[2]).not.toBe(sessionIds[0]);
         }
       );
     } finally {
@@ -607,6 +646,7 @@ describe("Advisor follow-up payload cache", () => {
       model: "provider/advisor",
       privacyKey: "privacy",
       redacted: true,
+      sessionId: "advisor-session",
       systemPrompt: "system",
     };
 
@@ -631,6 +671,7 @@ describe("Advisor follow-up payload cache", () => {
       model: "provider/advisor",
       privacyKey: "privacy",
       redacted: true,
+      sessionId: "advisor-session",
       systemPrompt: "system",
     });
     expect(cache.get("deep").reason).toContain("limited to 3");

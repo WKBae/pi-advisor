@@ -176,7 +176,9 @@ describe("Advisor Scout", () => {
       const events: string[] = [];
 
       const outcome = await runAdvisorScout(
-        asExtensionContext({}),
+        asExtensionContext({
+          sessionManager: { getSessionId: () => "host-session" },
+        }),
         manifest(),
         undefined,
         (event) => events.push(event.type),
@@ -204,6 +206,9 @@ describe("Advisor Scout", () => {
       expect(outcome.metrics.usage).toEqual({ cost: 0.01 });
       expect(options.reasoning).toBe("high");
       expect(options.systemPrompt).toBe(SCOUT_SYSTEM);
+      expect(options.sessionId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
+      );
       const input = JSON.stringify(options.messages);
       expect(input).toContain("current task");
       expect(input).not.toContain("repository_changes");

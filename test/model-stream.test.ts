@@ -15,7 +15,6 @@ import {
   resolveConfiguredModel,
 } from "../src/model-stream.ts";
 import type { CoalescedUpdateScheduler } from "../src/model-stream.ts";
-import { currentSessionId } from "../src/session-context.ts";
 import { asExtensionContext } from "./helpers/extension-context.ts";
 
 // SAFETY: fixture mirrors the catalogue fields stream() reads; "test-api" is a synthetic Api label.
@@ -676,8 +675,7 @@ describe("model stream", () => {
     }
   });
 
-  test("reads the session id for each stream request", async () => {
-    let sessionId = "session-a";
+  test("forwards the given session id on each stream request", async () => {
     const sessionIds: (string | undefined)[] = [];
 
     const ctx = asExtensionContext({
@@ -693,7 +691,6 @@ describe("model stream", () => {
           return fakeStream([], assistant("advice"))();
         },
       },
-      sessionManager: { getSessionId: () => sessionId },
     });
 
     const resolved = await resolveConfiguredModel(
@@ -704,22 +701,20 @@ describe("model stream", () => {
 
     await collectTextStream(resolved, {
       messages: [],
-      sessionId: currentSessionId(ctx),
+      sessionId: "session-a",
       systemPrompt: "sys",
     });
 
-    sessionId = "session-b";
-
     await collectTextStream(resolved, {
       messages: [],
-      sessionId: currentSessionId(ctx),
+      sessionId: "session-b",
       systemPrompt: "sys",
     });
 
     expect(sessionIds).toEqual(["session-a", "session-b"]);
   });
 
-  test("streams without a session id when the host has no accessor", async () => {
+  test("streams without a session id when none is given", async () => {
     let capturedOptions: SimpleStreamOptions | undefined;
 
     const ctx = asExtensionContext({
@@ -735,7 +730,6 @@ describe("model stream", () => {
           return fakeStream([], assistant("advice"))();
         },
       },
-      sessionManager: {},
     });
 
     const resolved = await resolveConfiguredModel(
@@ -746,7 +740,6 @@ describe("model stream", () => {
 
     const result = await collectTextStream(resolved, {
       messages: [],
-      sessionId: currentSessionId(ctx),
       systemPrompt: "sys",
     });
 
@@ -764,7 +757,6 @@ describe("model stream", () => {
           Promise.resolve({ apiKey: "legacy-key", ok: true }),
         streamSimple: undefined,
       },
-      sessionManager: { getSessionId: () => "session-1" },
     });
 
     const resolved = await resolveConfiguredModel(
@@ -778,7 +770,7 @@ describe("model stream", () => {
       {
         messages: [],
         reasoning: "medium",
-        sessionId: currentSessionId(ctx),
+        sessionId: "session-1",
         systemPrompt: "system",
       },
       fakeStream([], assistant("legacy stream"), (options) => {

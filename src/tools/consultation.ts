@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { uuidv7 } from "@earendil-works/pi-ai";
 import type { Message } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -17,7 +18,6 @@ import type { GitContextLevel } from "../git.ts";
 import { collectTextStream, resolveConfiguredModel } from "../model-stream.ts";
 import { redactSecrets } from "../redaction.ts";
 import type { ScoutLifecycleEvent } from "../scout.ts";
-import { currentSessionId } from "../session-context.ts";
 import type { ConsultationTrigger, GateTrigger } from "../session-state.ts";
 import { assembleConsultationContext } from "./consult-context.ts";
 import type { ConsultationContext } from "./consult-context.ts";
@@ -77,6 +77,7 @@ interface PreparedAdvisorRequest {
   messages: Message[];
   privacyKey: string;
   redacted: boolean;
+  sessionId: string;
   systemPrompt: string;
 }
 
@@ -181,6 +182,7 @@ const prepareFollowUp = (
     messages,
     privacyKey: followUp.payload.privacyKey,
     redacted: advisorRedactSecretsRef || followUp.payload.redacted,
+    sessionId: followUp.payload.sessionId,
     systemPrompt: followUp.payload.systemPrompt,
   };
 };
@@ -237,6 +239,7 @@ const prepareFreshRequest = async (
     messages,
     privacyKey: advisorPrivacyKey(options.ctx),
     redacted: advisorRedactSecretsRef,
+    sessionId: uuidv7(),
     systemPrompt: options.systemPrompt,
   };
 };
@@ -283,7 +286,7 @@ const runAdvisorAttempt = async (
     messages: structuredClone(prepared.messages),
     onChunk: options.onChunk,
     reasoning: advisorEffortRef,
-    sessionId: currentSessionId(options.ctx),
+    sessionId: prepared.sessionId,
     signal: options.signal,
     systemPrompt: prepared.systemPrompt,
   });
@@ -303,6 +306,7 @@ const runAdvisorAttempt = async (
       model: modelRef,
       privacyKey: prepared.privacyKey,
       redacted: prepared.redacted,
+      sessionId: prepared.sessionId,
       systemPrompt: prepared.systemPrompt,
     },
     markdown,

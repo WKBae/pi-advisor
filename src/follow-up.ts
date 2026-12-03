@@ -10,6 +10,7 @@ export interface AdvisorFollowUpPayload {
   model: string;
   privacyKey: string;
   redacted: boolean;
+  sessionId: string;
   systemPrompt: string;
 }
 

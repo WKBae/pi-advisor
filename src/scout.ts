@@ -1,3 +1,4 @@
+import { uuidv7 } from "@earendil-works/pi-ai";
 import type { Message } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 
@@ -20,7 +21,6 @@ import {
   SCOUT_SYNTHESIS_MAX_BYTES,
 } from "./scout-types.ts";
 import type { ScoutManifest } from "./scout-types.ts";
-import { currentSessionId } from "./session-context.ts";
 import { snapshotAdvisorUsage } from "./usage.ts";
 import type { AdvisorUsageSnapshot } from "./usage.ts";
 
@@ -195,7 +195,7 @@ const streamScoutResponse = async (
   resolved: ResolvedConfiguredModel,
   executorModel: string,
   executorEffort: string | undefined,
-  sessionId: string | undefined,
+  sessionId: string,
   manifest: ScoutManifest,
   parentSignal: AbortSignal | undefined,
   timeoutMs: number,
@@ -311,7 +311,7 @@ export const runAdvisorScout = async (
     resolved,
     executorModel,
     executorEffort,
-    currentSessionId(ctx),
+    uuidv7(),
     manifest,
     parentSignal,
     timeoutMs,

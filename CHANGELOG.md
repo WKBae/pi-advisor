@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Fixed
+
+- Advisor and Scout requests now carry their own session id, minted the way Pi mints one (`uuidv7`), instead of the Executor's Pi session id. Providers and bridges that key state by session id no longer treat a consultation as a turn of the main conversation, which could replace the Executor's provider-side session and discard its prompt cache. A consultation keeps one id across its fallback retry and follow-ups, and Scout gets a fresh id per run.
+
 ## 0.18.0 - 2026-11-27
 
 ### Added

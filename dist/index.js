@@ -2290,6 +2290,7 @@ var herdrAdvisorBlock = new HerdrAdvisorBlock(sendToHerdr, () => getAdvisorSetti
 
 // src/tools/consultation.ts
 import { randomUUID as randomUUID3 } from "node:crypto";
+import { uuidv7 as uuidv72 } from "@earendil-works/pi-ai";
 
 // src/model-stream.ts
 import { stream } from "@earendil-works/pi-ai/compat";
@@ -2473,36 +2474,6 @@ var collectTextStream = async (resolved, options, streamModel) => {
     thinking,
     usage: lastAssistant?.usage
   };
-};
-
-// src/session-context.ts
-var projectBranch = (source) => {
-  const resetBoundaryIndex = source.findLastIndex((entry) => Object.is(entry.type, "reset_boundary"));
-  const branch = source.slice(resetBoundaryIndex + 1);
-  const compactionIndex = branch.findLastIndex((entry) => entry.type === "compaction");
-  if (compactionIndex === -1) {
-    return branch;
-  }
-  const compaction = branch[compactionIndex];
-  if (compaction.type !== "compaction") {
-    return branch;
-  }
-  const firstKeptIndex = branch.findIndex((entry, index) => index < compactionIndex && entry.id === compaction.firstKeptEntryId);
-  const projected = [compaction];
-  if (firstKeptIndex !== -1) {
-    for (let index = firstKeptIndex;index < compactionIndex; index += 1) {
-      const entry = branch[index];
-      if (entry.type !== "compaction" && !(entry.type === "message" && entry.message.role === "system")) {
-        projected.push(entry);
-      }
-    }
-  }
-  return [...projected, ...branch.slice(compactionIndex + 1)];
-};
-var currentSessionId = (ctx) => ctx.sessionManager?.getSessionId?.();
-var sessionContextEntries = (ctx) => {
-  const sessionManager = ctx.sessionManager;
-  return sessionManager.buildContextEntries ? sessionManager.buildContextEntries() : projectBranch(sessionManager.getBranch());
 };
 
 // src/tools/consult-context.ts
@@ -2900,6 +2871,35 @@ var detectImageFormat = (bytes) => {
   if (isWebp(bytes)) {
     return "image/webp";
   }
+};
+
+// src/session-context.ts
+var projectBranch = (source) => {
+  const resetBoundaryIndex = source.findLastIndex((entry) => Object.is(entry.type, "reset_boundary"));
+  const branch = source.slice(resetBoundaryIndex + 1);
+  const compactionIndex = branch.findLastIndex((entry) => entry.type === "compaction");
+  if (compactionIndex === -1) {
+    return branch;
+  }
+  const compaction = branch[compactionIndex];
+  if (compaction.type !== "compaction") {
+    return branch;
+  }
+  const firstKeptIndex = branch.findIndex((entry, index) => index < compactionIndex && entry.id === compaction.firstKeptEntryId);
+  const projected = [compaction];
+  if (firstKeptIndex !== -1) {
+    for (let index = firstKeptIndex;index < compactionIndex; index += 1) {
+      const entry = branch[index];
+      if (entry.type !== "compaction" && !(entry.type === "message" && entry.message.role === "system")) {
+        projected.push(entry);
+      }
+    }
+  }
+  return [...projected, ...branch.slice(compactionIndex + 1)];
+};
+var sessionContextEntries = (ctx) => {
+  const sessionManager = ctx.sessionManager;
+  return sessionManager.buildContextEntries ? sessionManager.buildContextEntries() : projectBranch(sessionManager.getBranch());
 };
 
 // src/images.ts
@@ -3771,6 +3771,9 @@ var buildScoutManifest = (ctx, options = {}) => {
   return fitToBudget(built, caps);
 };
 
+// src/scout.ts
+import { uuidv7 } from "@earendil-works/pi-ai";
+
 // src/scout-selection.ts
 var byteLength2 = (value) => Buffer.byteLength(value, "utf-8");
 var isStringArray = (value) => Array.isArray(value) && value.every(isString);
@@ -4152,7 +4155,7 @@ var runAdvisorScout = async (ctx, manifest, parentSignal, onEvent, timeoutMs = a
     return cancelled();
   }
   publish({ model: executorModel, type: "call" });
-  const streamed = await streamScoutResponse(dependencies, resolved, executorModel, executorEffort, currentSessionId(ctx), manifest, parentSignal, timeoutMs, publish);
+  const streamed = await streamScoutResponse(dependencies, resolved, executorModel, executorEffort, uuidv7(), manifest, parentSignal, timeoutMs, publish);
   if (!streamed.ok) {
     if (parentSignal?.aborted) {
       return cancelled();
@@ -4586,6 +4589,7 @@ ${outboundQuestion}`,
     messages,
     privacyKey: followUp.payload.privacyKey,
     redacted: advisorRedactSecretsRef || followUp.payload.redacted,
+    sessionId: followUp.payload.sessionId,
     systemPrompt: followUp.payload.systemPrompt
   };
 };
@@ -4623,6 +4627,7 @@ ${escapeRepositoryText(label)}: attached image pixels (untrusted data).`,
     messages,
     privacyKey: advisorPrivacyKey(options.ctx),
     redacted: advisorRedactSecretsRef,
+    sessionId: uuidv72(),
     systemPrompt: options.systemPrompt
   };
 };
@@ -4644,7 +4649,7 @@ var runAdvisorAttempt = async (options, prepared, resolved, modelRef) => {
     messages: structuredClone(prepared.messages),
     onChunk: options.onChunk,
     reasoning: advisorEffortRef,
-    sessionId: currentSessionId(options.ctx),
+    sessionId: prepared.sessionId,
     signal: options.signal,
     systemPrompt: prepared.systemPrompt
   });
@@ -4661,6 +4666,7 @@ var runAdvisorAttempt = async (options, prepared, resolved, modelRef) => {
       model: modelRef,
       privacyKey: prepared.privacyKey,
       redacted: prepared.redacted,
+      sessionId: prepared.sessionId,
       systemPrompt: prepared.systemPrompt
     },
     markdown,
